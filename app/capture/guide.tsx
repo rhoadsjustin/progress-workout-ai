@@ -1,57 +1,42 @@
-import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
+import { View, Text, TouchableOpacity } from 'react-native';
+import { Camera, useCameraDevice } from 'react-native-vision-camera';
+import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'expo-router';
 
 /**
- * The capture guide instructs the user on how to pose for a progress photo.
- * This could be enhanced with a live camera feed and overlay using
- * react-native-vision-camera. Once the user is ready they can tap the
- * button to proceed to the review screen.
+ * Displays a live camera preview and allows the user to take a photo.
+ * The captured photo path is passed to the review screen.
  */
 export default function CaptureGuide() {
+  const device = useCameraDevice('back');
+  const [granted, setGranted] = useState(false);
+  const camera = useRef<Camera>(null);
   const router = useRouter();
+
+  useEffect(() => {
+    (async () => {
+      const status = await Camera.requestCameraPermission();
+      setGranted(status === 'granted');
+    })();
+  }, []);
+
+  if (!device) return <Text>Loading camera…</Text>;
+  if (!granted) return <Text>Camera permission needed.</Text>;
+
   return (
-    <View style={styles.container}>
-      <Text style={styles.title}>Capture Guide</Text>
-      <Text style={styles.paragraph}>
-        Stand with your feet shoulder width apart, arms relaxed at your sides.
-        Keep the camera at chest height and ensure your whole body fits
-        in the frame. When ready, tap the button below to take a photo.
-      </Text>
+    <View style={{ flex: 1 }}>
+      <Camera ref={camera} style={{ flex: 1 }} device={device} isActive photo />
       <TouchableOpacity
-        style={styles.button}
-        onPress={() => router.push('/capture/review')}
+        style={{ position: 'absolute', bottom: 40, alignSelf: 'center', padding: 16, backgroundColor: '#111', borderRadius: 12 }}
+        onPress={async () => {
+          const photo = await camera.current?.takePhoto({});
+          if (photo?.path) {
+            router.push({ pathname: '/capture/review', params: { uri: photo.path } });
+          }
+        }}
       >
-        <Text style={styles.buttonText}>Take Photo</Text>
+        <Text style={{ color: '#fff' }}>Take Photo</Text>
       </TouchableOpacity>
     </View>
   );
 }
-
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    padding: 24,
-  },
-  title: {
-    fontSize: 24,
-    fontWeight: '600',
-    marginBottom: 16,
-  },
-  paragraph: {
-    fontSize: 16,
-    textAlign: 'center',
-    marginBottom: 24,
-  },
-  button: {
-    backgroundColor: '#0a84ff',
-    paddingVertical: 12,
-    paddingHorizontal: 24,
-    borderRadius: 8,
-  },
-  buttonText: {
-    color: '#fff',
-    fontWeight: '600',
-  },
-});

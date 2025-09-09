@@ -1,4 +1,6 @@
 import { Tabs } from 'expo-router';
+import 'react-native-worklets-core';
+import { StoreProvider } from '../lib/store';
 
 /**
  * Root layout defines the tab navigation for the app.  
@@ -8,7 +10,8 @@ import { Tabs } from 'expo-router';
  */
 export default function RootLayout() {
   return (
-    <Tabs>
+    <StoreProvider>
+      <Tabs>
       <Tabs.Screen
         name="index"
         options={{
@@ -34,5 +37,6 @@ export default function RootLayout() {
         }}
       />
     </Tabs>
+    </StoreProvider>
   );
 }
