@@ -1,7 +1,9 @@
 import { useState } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, ScrollView } from 'react-native';
 import { useRouter } from 'expo-router';
-import type { Muscle } from '../../lib/data/models';
+import type { Muscle, UserGoal } from '../../lib/data/models';
+import { useStore } from '../../lib/store';
+import { allocateVolume, buildWeekPlan } from '../../lib/ai/buildProgram';
 
 /**
  * A list of available muscle groups that the user can prioritise.  
@@ -32,7 +34,10 @@ const MUSCLES: { key: Muscle; label: string }[] = [
  */
 export default function SelectAreasPage() {
   const [selected, setSelected] = useState<Muscle[]>([]);
+  const [goalType, setGoalType] = useState<'fat_loss' | 'recomp' | 'gain'>('recomp');
+  const [days, setDays] = useState(3);
   const router = useRouter();
+  const { data, saveGoal, saveProgram } = useStore();
 
   const toggle = (m: Muscle) => {
     setSelected((prev) =>
@@ -44,9 +49,30 @@ export default function SelectAreasPage() {
     <ScrollView contentContainerStyle={styles.container}>
       <Text style={styles.title}>Select Target Areas</Text>
       <Text style={styles.paragraph}>
-        Which muscle groups would you like to prioritise? Tap to select one
-        or more areas. You can change this later.
+        Which muscle groups would you like to prioritise? Tap to select one or more areas. You can change this later.
       </Text>
+      <Text style={styles.section}>Goal Type</Text>
+      <View style={styles.row}>
+        {(['fat_loss', 'recomp', 'gain'] as const).map((t) => {
+          const active = goalType === t;
+          return (
+            <TouchableOpacity key={t} style={[styles.chip, active && styles.chipActive]} onPress={() => setGoalType(t)}>
+              <Text style={[styles.chipText, active && styles.chipTextActive]}>{t.replace('_', ' ')}</Text>
+            </TouchableOpacity>
+          );
+        })}
+      </View>
+      <Text style={styles.section}>Days per Week</Text>
+      <View style={styles.row}>
+        {[3, 4, 5, 6].map((n) => {
+          const active = days === n;
+          return (
+            <TouchableOpacity key={n} style={[styles.chip, active && styles.chipActive]} onPress={() => setDays(n)}>
+              <Text style={[styles.chipText, active && styles.chipTextActive]}>{n}</Text>
+            </TouchableOpacity>
+          );
+        })}
+      </View>
       <View style={styles.grid}>
         {MUSCLES.map(({ key, label }) => {
           const active = selected.includes(key);
@@ -65,9 +91,21 @@ export default function SelectAreasPage() {
       </View>
       <TouchableOpacity
         style={styles.submitButton}
-        onPress={() => {
-          // In a full implementation we would store the selection and
-          // trigger the program generator. Here we simply navigate back.
+        onPress={async () => {
+          const goal: UserGoal = {
+            goalType,
+            primaryMuscles: selected,
+            daysPerWeek: days,
+            minutesPerSession: 60,
+            equipment: [],
+            trainingAge: 'novice',
+          };
+          await saveGoal(goal);
+          if (data.photo) {
+            const volume = allocateVolume(goal, data.photo.features);
+            const sessions = buildWeekPlan(volume, goal.daysPerWeek);
+            await saveProgram({ start: new Date().toISOString(), sessions });
+          }
           router.replace('/plan');
         }}
         disabled={selected.length === 0}
@@ -89,6 +127,18 @@ const styles = StyleSheet.create({
   },
   paragraph: {
     fontSize: 16,
+    marginBottom: 16,
+  },
+  section: {
+    fontSize: 18,
+    fontWeight: '500',
+    marginTop: 8,
+    marginBottom: 8,
+  },
+  row: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
     marginBottom: 16,
   },
   grid: {
@@ -120,7 +170,6 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
     borderRadius: 8,
     alignItems: 'center',
-    opacity: 1,
   },
   submitText: {
     color: '#fff',

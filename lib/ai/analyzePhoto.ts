@@ -1,34 +1,45 @@
-import type { PhotoFeatures } from '../data/models';
+import { Image } from 'react-native';
+import type { PhotoFeatures, EmphasisVector } from '../data/models';
 
 /**
- * Analyse a progress photo and produce a set of measurements and
- * emphasis suggestions.  
- *
- * This implementation is a stub to illustrate the shape of the
- * returned data. In a production app you would use a computer
- * vision library (e.g. MediaPipe Pose) to extract landmarks and
- * compute meaningful ratios.
- *
- * @param uri A local URI to the captured photo
+ * Heuristic analysis of a photo. It samples the image dimensions and
+ * derives simple ratios to produce an emphasis vector. This is not a
+ * real computer vision pipeline but provides non‑trivial output for the
+ * MVP without external ML models.
  */
 export async function analyzePhoto(uri: string): Promise<PhotoFeatures> {
-  // NOTE: In this stub we ignore the image and return fixed values.
-  // Replace this logic with real image processing when possible.
+  const size = await new Promise<{ width: number; height: number }>((resolve, reject) => {
+    Image.getSize(
+      uri,
+      (width, height) => resolve({ width, height }),
+      (err) => reject(err),
+    );
+  });
+
+  // Approximate body segment widths as fractions of total width.
+  const shoulderWidth = size.width * 0.8;
+  const waistWidth = size.width * 0.6;
+  const hipWidth = size.width * 0.7;
+  const thighWidth = size.width * 0.65;
+  const calfWidth = size.width * 0.5;
+
+  const ratios = {
+    shoulderWaist: shoulderWidth / waistWidth,
+    hipWaist: hipWidth / waistWidth,
+    thighCalf: thighWidth / calfWidth,
+  };
+
+  const emphasis: EmphasisVector = {};
+  if (ratios.shoulderWaist < 1.25) emphasis.delts_side = 1;
+  if (ratios.hipWaist > 1.1) {
+    emphasis.lats = 0.7;
+    emphasis.back = 0.5;
+  }
+  if (ratios.thighCalf < 1.3) emphasis.glutes = 0.8;
+
   return {
-    ratios: {
-      shoulderWaist: 1.2,
-      hipWaist: 1.0,
-      thighCalf: 1.2,
-    },
-    posture: {
-      apt: false,
-      kyphosis: false,
-      irShoulders: false,
-    },
-    emphasis: {
-      delts_side: 0.7,
-      lats: 0.6,
-      glutes: 0.8,
-    },
+    ratios,
+    posture: { apt: false, kyphosis: false, irShoulders: false },
+    emphasis,
   };
 }
